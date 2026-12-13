@@ -20,6 +20,11 @@ class ApplicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.floor_divide(1, 0)
 
+    def test_is_odd(self):
+        self.assertTrue(app.is_odd(1))
+        self.assertFalse(app.is_odd(2))
+        self.assertFalse(app.is_odd(4))
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")

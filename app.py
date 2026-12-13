@@ -19,6 +19,10 @@ def floor_divide(left, right):
     return left // right
 
 
+def is_odd(value):
+    return value % 2 != 0
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
