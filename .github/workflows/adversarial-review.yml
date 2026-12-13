@@ -38,8 +38,8 @@ jobs:
       approved_base: ${{ github.event.repository.default_branch }}
       required_checks: '["Integration tests", "Secondary integration tests"]'
       setup: false
-      # Opt in only after live review/revision validation and native strict protection.
-      auto_merge: false
+      # Isolated merge trial authorised by the repository owner (13 Dec 2026).
+      auto_merge: true
       # Advisory AI policy only; the consumer's CI remains separately required.
       publish_native_statuses: true
     secrets:
