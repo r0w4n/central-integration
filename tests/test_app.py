@@ -18,6 +18,10 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(app.multiply(0, 5), 0)
         self.assertEqual(app.multiply(5, 0), 0)
 
+    def test_multiply_by_one(self):
+        self.assertEqual(app.multiply(7, 1), 7)
+        self.assertEqual(app.multiply(1, 7), 7)
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")
