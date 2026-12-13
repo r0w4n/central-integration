@@ -9,6 +9,10 @@ def add(left, right):
     return left + right
 
 
+def multiply(left, right):
+    return left * right
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
