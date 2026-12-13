@@ -10,6 +10,16 @@ class ApplicationTests(unittest.TestCase):
     def test_subtract(self):
         self.assertEqual(app.subtract(5, 3), 2)
 
+    def test_floor_divide_positive(self):
+        self.assertEqual(app.floor_divide(7, 2), 3)
+
+    def test_floor_divide_negative(self):
+        self.assertEqual(app.floor_divide(-7, 2), -4)
+
+    def test_floor_divide_by_zero(self):
+        with self.assertRaises(ValueError):
+            app.floor_divide(1, 0)
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")
