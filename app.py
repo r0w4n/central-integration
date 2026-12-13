@@ -9,6 +9,10 @@ def add(left, right):
     return left + right
 
 
+def subtract(left, right):
+    return left - right
+
+
 def multiply(left, right):
     """Return the product of ``left`` and ``right``."""
     return left * right
