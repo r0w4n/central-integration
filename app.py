@@ -13,6 +13,10 @@ def subtract(left, right):
     return left - right
 
 
+def power(base, exponent):
+    return base ** exponent
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
