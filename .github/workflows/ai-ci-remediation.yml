@@ -1,0 +1,107 @@
+name: AI CI remediation router
+
+# Closed-loop CI remediation for isolated integration-test pull requests. This workflow is
+# a thin fixture-owned event entry point: Central owns PR resolution,
+# provenance, exact-head revalidation, bounded quiescence, failure
+# classification and dispatch policy.
+#
+# - On a completed app check, Central decides whether to dispatch the AI task
+#   workflow in remediation mode so one agent sees every failure of that head.
+# - On a green completion Central closes any open remediation episode, then
+#   the existing reconciler checks whether independent review can start.
+# - Manual dispatch recovers AI PRs that failed before this router existed,
+#   using the same authorisation as automatic triggers.
+#
+# Human-created PRs, forks, and non-AI branches exit in Central. Nothing here
+# approves, merges or pushes to main, and the router never runs PR code: it
+# only calls GitHub APIs and approved reusable workflows.
+
+on:
+  workflow_run:
+    workflows: [Quality assurance, Secondary quality assurance]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Recover an existing AI pull request by evaluating its current head
+        required: true
+        type: string
+      dry_run:
+        description: Evaluate and report without dispatching remediation
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  # One evaluation per PR branch; completions arrive per workflow, so runs
+  # queue briefly and re-verify state before dispatching.
+  group: ai-ci-remediation-${{ github.event.workflow_run.head_branch || inputs.pr_number }}
+  cancel-in-progress: false
+  # Preserve pending wakeups: the default single slot would replace them.
+  queue: max
+
+jobs:
+  evaluate:
+    name: Evaluate completed checks and dispatch remediation
+    permissions:
+      contents: read
+      pull-requests: read
+      # actions: write dispatches the pinned AI task workflow.
+      actions: write
+      # Listing check runs of the evaluated head goes through the Checks
+      # API, which requires the separate 'checks: read' GITHUB_TOKEN scope.
+      checks: read
+    uses: r0w4n/central-ai-workflow/.github/workflows/ci-remediation.yml@7478dfa56727b1142971f2ba45b2a167cb9fe22d
+    with:
+      automation_pr_author: central-ai-publisher[bot]
+      approved_base: ${{ github.event.repository.default_branch }}
+      caller_workflow: opencode-ai-task.yml
+      remediation_max_attempts: '3'
+      # Every check-producing workflow is monitored above, so a completion
+      # re-enters the router instead of holding a runner.
+      quiesce_policy: reenter
+      pr_number: ${{ inputs.pr_number }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+  close_green_episode:
+    needs: evaluate
+    if: needs.evaluate.outputs.green_pr != ''
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+      checks: read
+    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@7478dfa56727b1142971f2ba45b2a167cb9fe22d
+    with:
+      task_mode: remediation
+      pr_number: ${{ needs.evaluate.outputs.green_pr }}
+      remediation_event: checks-passed
+      remediation_run_id: ${{ format('{0}', github.event.workflow_run.id) }}
+      caller_workflow: opencode-ai-task.yml
+      automation_pr_author: central-ai-publisher[bot]
+      approved_base_branch: ${{ github.event.repository.default_branch }}
+      setup: false
+    secrets:
+      OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+
+  reconcile_after_remediation:
+    # GitHub did not emit workflow_run for the bot-dispatched close run.
+    # Depend on the close job directly and let reconciliation read live state.
+    needs: close_green_episode
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      actions: write
+      checks: read
+      statuses: write
+    uses: ./.github/workflows/ai-review-reconciliation.yml
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
