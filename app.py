@@ -13,6 +13,12 @@ def subtract(left, right):
     return left - right
 
 
+def floor_divide(left, right):
+    if right == 0:
+        raise ValueError("cannot floor divide by zero")
+    return left // right
+
+
 def power(base, exponent):
     return base ** exponent
 
