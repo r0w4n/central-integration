@@ -80,7 +80,7 @@ jobs:
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
        github.event.label.name == 'ai-task') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request)
-    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@7478dfa56727b1142971f2ba45b2a167cb9fe22d
+    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@e9440a8a935323bf4c66987ded3b21207f13af02
     with:
       task_mode: ${{ github.event_name == 'issue_comment' && 'revision' || inputs.task_mode || 'implementation' }}
       issue_number: ${{ format('{0}', github.event_name == 'issues' && github.event.issue.number || inputs.issue_number) }}
