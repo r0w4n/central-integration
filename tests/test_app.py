@@ -20,6 +20,15 @@ class ApplicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.floor_divide(1, 0)
 
+    def test_absolute_negative(self):
+        self.assertEqual(app.absolute(-5), 5)
+
+    def test_absolute_zero(self):
+        self.assertEqual(app.absolute(0), 0)
+
+    def test_absolute_positive(self):
+        self.assertEqual(app.absolute(5), 5)
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")

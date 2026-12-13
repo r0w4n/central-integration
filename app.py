@@ -19,6 +19,11 @@ def floor_divide(left, right):
     return left // right
 
 
+def absolute(value):
+    """Return the non-negative magnitude of an integer."""
+    return abs(value)
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
