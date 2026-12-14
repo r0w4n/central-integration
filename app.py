@@ -23,6 +23,10 @@ def power(base, exponent):
     return base ** exponent
 
 
+def cube(value):
+    return value * value * value
+
+
 def multiply(left, right):
     """Return the product of ``left`` and ``right``."""
     return left * right
