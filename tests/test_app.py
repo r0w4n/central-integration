@@ -34,6 +34,15 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(app.classify(7), "positive")
         self.assertEqual(app.classify(-2), "negative")
 
+    def test_clamp_positive_positive(self):
+        self.assertEqual(app.clamp_positive(5), 5)
+
+    def test_clamp_positive_zero(self):
+        self.assertEqual(app.clamp_positive(0), 0)
+
+    def test_clamp_positive_negative(self):
+        self.assertEqual(app.clamp_positive(-3), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

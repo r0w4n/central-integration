@@ -28,3 +28,8 @@ def classify(value):
     if value == 0:
         return "zero"
     return "positive" if value > 0 else "negative"
+
+
+def clamp_positive(value):
+    """Return value when it is positive, otherwise 0."""
+    return value if value > 0 else 0
