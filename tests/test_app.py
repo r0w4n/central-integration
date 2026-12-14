@@ -29,6 +29,15 @@ class ApplicationTests(unittest.TestCase):
     def test_power_negative_exponent(self):
         self.assertEqual(app.power(2, -2), 0.25)
 
+    def test_cube_zero(self):
+        self.assertEqual(app.cube(0), 0)
+
+    def test_cube_positive(self):
+        self.assertEqual(app.cube(3), 27)
+
+    def test_cube_negative(self):
+        self.assertEqual(app.cube(-2), -8)
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")
