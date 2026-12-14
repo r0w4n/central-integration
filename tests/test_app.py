@@ -25,6 +25,15 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(app.classify(7), "positive")
         self.assertEqual(app.classify(-2), "negative")
 
+    def test_clamp_below_range(self):
+        self.assertEqual(app.clamp(-5, 0, 10), 0)
+
+    def test_clamp_inside_range(self):
+        self.assertEqual(app.clamp(5, 0, 10), 5)
+
+    def test_clamp_above_range(self):
+        self.assertEqual(app.clamp(15, 0, 10), 10)
+
 
 if __name__ == "__main__":
     unittest.main()
