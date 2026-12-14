@@ -20,6 +20,15 @@ class ApplicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.floor_divide(1, 0)
 
+    def test_sign_negative(self):
+        self.assertEqual(app.sign(-3), -1)
+
+    def test_sign_zero(self):
+        self.assertEqual(app.sign(0), 0)
+
+    def test_sign_positive(self):
+        self.assertEqual(app.sign(4), 1)
+
     def test_classify(self):
         self.assertEqual(app.classify(0), "zero")
         self.assertEqual(app.classify(7), "positive")

@@ -19,6 +19,13 @@ def floor_divide(left, right):
     return left // right
 
 
+def sign(value):
+    """Return -1 for negative values, 0 for zero and 1 for positive values."""
+    if value == 0:
+        return 0
+    return 1 if value > 0 else -1
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
