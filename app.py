@@ -23,6 +23,10 @@ def power(base, exponent):
     return base ** exponent
 
 
+def square(value):
+    return value * value
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
