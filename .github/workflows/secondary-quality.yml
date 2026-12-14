@@ -15,7 +15,7 @@ jobs:
     permissions:
       contents: read
       checks: read
-    uses: r0w4n/central-ai-workflow/.github/workflows/validation-eligibility.yml@52438f81526780b6b31c1716110deaedbb2704b3
+    uses: r0w4n/central-ai-workflow/.github/workflows/validation-eligibility.yml@e13dae287f20ff3677cb770aecac1dff1cec5c8a
     with:
       automation_pr_author: central-ai-publisher[bot]
       required_checks: '["Integration tests", "Secondary integration tests"]'
