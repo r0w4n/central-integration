@@ -20,6 +20,15 @@ class ApplicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.floor_divide(1, 0)
 
+    def test_power_positive_exponent(self):
+        self.assertEqual(app.power(2, 3), 8)
+
+    def test_power_zero_exponent(self):
+        self.assertEqual(app.power(5, 0), 1)
+
+    def test_power_negative_exponent(self):
+        self.assertEqual(app.power(2, -2), 0.25)
+
     def test_multiply_positive(self):
         self.assertEqual(app.multiply(3, 4), 12)
 

@@ -19,6 +19,10 @@ def floor_divide(left, right):
     return left // right
 
 
+def power(base, exponent):
+    return base ** exponent
+
+
 def multiply(left, right):
     """Return the product of ``left`` and ``right``."""
     return left * right
