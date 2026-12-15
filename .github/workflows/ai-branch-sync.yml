@@ -18,7 +18,7 @@ jobs:
       pull-requests: write
       issues: read
       actions: write
-    uses: r0w4n/central-ai-workflow/.github/workflows/sync-ready-prs.yml@e03fc5e0f96ad83577d14978508d0cb9323ef239
+    uses: r0w4n/central-ai-workflow/.github/workflows/sync-ready-prs.yml@47e9a9ebe38c1567b25dc98e8747b103ae369c67
     with:
       automation_pr_author: central-ai-publisher[bot]
       approved_base: ${{ github.event.repository.default_branch }}
