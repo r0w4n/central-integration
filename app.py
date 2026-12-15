@@ -24,6 +24,7 @@ def power(base, exponent):
 
 
 def cube(value):
+    """Return ``value`` raised to the third power."""
     return value * value * value
 
 
