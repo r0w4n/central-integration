@@ -60,6 +60,14 @@ on:
         required: false
         default: true
         type: boolean
+      proposal_paths:
+        description: Exact workflow filenames for an owner-dispatched inert protected proposal
+        required: false
+        type: string
+      apply_proposal:
+        description: Owner approval comment ID applying a presented protected proposal
+        required: false
+        type: string
 
 # actions: write is required in remediation mode: the reusable workflow's
 # notify job dispatches bounded retries, and a nested job may never request
@@ -84,7 +92,7 @@ jobs:
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
        github.event.label.name == 'ai-task') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request)
-    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@47e9a9ebe38c1567b25dc98e8747b103ae369c67
+    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@b9e079a4eb8726f499241bf887928e86b6ae1c72
     with:
       task_mode: ${{ github.event_name == 'issue_comment' && 'revision' || inputs.task_mode || 'implementation' }}
       issue_number: ${{ format('{0}', github.event_name == 'issues' && github.event.issue.number || inputs.issue_number) }}
@@ -95,6 +103,8 @@ jobs:
       remediation_run_id: ${{ inputs.remediation_run_id || '' }}
       conflict_head: ${{ inputs.conflict_head || '' }}
       conflict_base: ${{ inputs.conflict_base || '' }}
+      proposal_paths: ${{ inputs.proposal_paths || '' }}
+      apply_proposal: ${{ inputs.apply_proposal || '' }}
       # Used to dispatch bounded automatic retries after a failed attempt.
       caller_workflow: opencode-ai-task.yml
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
