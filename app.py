@@ -28,6 +28,11 @@ def cube(value):
     return value * value * value
 
 
+def multiply(left, right):
+    """Return the product of ``left`` and ``right``."""
+    return left * right
+
+
 def classify(value):
     """Return 'zero', 'positive' or 'negative' for an integer."""
     if value == 0:
