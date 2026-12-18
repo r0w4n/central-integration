@@ -4,6 +4,8 @@ Deliberately technology-neutral and seconds-fast: it exists to exercise the
 Central delivery lifecycle, not to test this repository.
 """
 
+VERSION = "1.0"
+
 
 def add(left, right):
     return left + right
