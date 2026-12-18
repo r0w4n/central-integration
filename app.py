@@ -7,6 +7,7 @@ Central delivery lifecycle, not to test this repository.
 VERSION = "1.0"
 BUILD = "canary"
 MODE = "native"
+TAG = "unattended"
 
 
 def add(left, right):
