@@ -40,7 +40,7 @@ jobs:
       actions: write
       checks: read
       statuses: write
-    uses: r0w4n/central-ai-workflow/.github/workflows/reconcile-review.yml@52b1869b25fc54b9ddbcd64a57d8d3f76f005fb0
+    uses: r0w4n/central-ai-workflow/.github/workflows/reconcile-review.yml@047923c70b55b115b36477c8812ce6184615d20e
     with:
       automation_pr_author: central-ai-publisher[bot]
       approved_base: ${{ github.event.repository.default_branch }}
@@ -49,6 +49,8 @@ jobs:
       handover_recovery: true
       # Publish only for approved AI PRs; do not make this globally required.
       publish_native_statuses: true
+      publish_ai_policy_shadow: true
+      native_auto_merge: true
     secrets:
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
