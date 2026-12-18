@@ -1,0 +1,42 @@
+name: Controlled policy check
+
+# Isolated canary fixture (Option C proof, #363): publishes the required
+# AI-policy context as pending, then success when the canary-finish-check
+# label is added. It stands in for the trusted policy publisher so the
+# native auto-merge arming path can be exercised end to end.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: read
+jobs:
+  policy:
+    name: Publish controlled policy status
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR:-}" ] || [ -z "${SHA:-}" ]; then echo "no pull request to hold"; exit 0; fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+            -f state=pending -f context=central-ai/ai-policy \
+            -f description="canary policy pending" >/dev/null
+          for _ in $(seq 1 120); do
+            labels="$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json labels --jq '[.labels[].name] | join(",")' 2>/dev/null || echo "")"
+            case ",${labels}," in
+              *,canary-finish-check,*)
+                gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+                  -f state=success -f context=central-ai/ai-policy \
+                  -f description="canary policy released" >/dev/null
+                echo "release label observed; policy context successful"
+                exit 0 ;;
+            esac
+            sleep 15
+          done
+          echo "timed out waiting for the release label"; exit 1
