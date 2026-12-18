@@ -1,0 +1,30 @@
+name: Controlled pending check
+
+# Isolated canary fixture (#363 hold-invalidation proof): stays pending until
+# the owner adds the canary-finish-check label. Never runs candidate code.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  hold:
+    name: Controlled pending check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR:-}" ]; then echo "no pull request to hold"; exit 0; fi
+          for _ in $(seq 1 120); do
+            labels="$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json labels --jq '[.labels[].name] | join(",")' 2>/dev/null || echo "")"
+            case ",${labels}," in
+              *,canary-finish-check,*) echo "release label observed; completing"; exit 0 ;;
+            esac
+            sleep 15
+          done
+          echo "timed out waiting for the release label"; exit 1
