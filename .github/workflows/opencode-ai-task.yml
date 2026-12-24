@@ -68,6 +68,10 @@ on:
         description: Owner approval comment ID applying a presented protected proposal
         required: false
         type: string
+      admission_comment_id:
+        description: Trusted admission comment ID from Central's backlog scheduler
+        required: false
+        type: string
 
 # actions: write is required in remediation mode: the reusable workflow's
 # notify job dispatches bounded retries, and a nested job may never request
@@ -92,7 +96,7 @@ jobs:
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
        github.event.label.name == 'ai-task') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request)
-    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@ebee3783e245e4b502a028e7e603f74cf8bda7f9
+    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       task_mode: ${{ github.event_name == 'issue_comment' && 'revision' || inputs.task_mode || 'implementation' }}
       issue_number: ${{ format('{0}', github.event_name == 'issues' && github.event.issue.number || inputs.issue_number) }}
@@ -105,6 +109,7 @@ jobs:
       conflict_base: ${{ inputs.conflict_base || '' }}
       proposal_paths: ${{ inputs.proposal_paths || '' }}
       apply_proposal: ${{ inputs.apply_proposal || '' }}
+      admission_comment_id: ${{ inputs.admission_comment_id || '' }}
       # Used to dispatch bounded automatic retries after a failed attempt.
       caller_workflow: opencode-ai-task.yml
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}

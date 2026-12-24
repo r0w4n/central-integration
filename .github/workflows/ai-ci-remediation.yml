@@ -53,7 +53,7 @@ jobs:
       # Listing check runs of the evaluated head goes through the Checks
       # API, which requires the separate 'checks: read' GITHUB_TOKEN scope.
       checks: read
-    uses: r0w4n/central-ai-workflow/.github/workflows/ci-remediation.yml@ebee3783e245e4b502a028e7e603f74cf8bda7f9
+    uses: r0w4n/central-ai-workflow/.github/workflows/ci-remediation.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       automation_pr_author: central-ai-publisher[bot]
       approved_base: ${{ github.event.repository.default_branch }}
@@ -74,7 +74,7 @@ jobs:
       pull-requests: write
       actions: write
       checks: read
-    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@ebee3783e245e4b502a028e7e603f74cf8bda7f9
+    uses: r0w4n/central-ai-workflow/.github/workflows/opencode-ai-task.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       task_mode: remediation
       pr_number: ${{ needs.evaluate.outputs.green_pr }}
