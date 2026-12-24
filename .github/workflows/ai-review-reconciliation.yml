@@ -25,32 +25,30 @@ on:
         required: true
 permissions: {}
 jobs:
-  reconcile:
-    # Both CI completion and the episode close wake the same controller.
-    # The run title narrows wakeups only. Live PR state is authoritative.
-    if: >-
-      github.event_name != 'workflow_run' ||
-      github.event.workflow_run.name != 'OpenCode AI task' ||
-      (github.event.workflow_run.event == 'workflow_dispatch' &&
-       startsWith(github.event.workflow_run.display_title, 'Close AI CI remediation for PR #'))
+  reconcile_and_recover:
+    # Central owns the close-run guard on its nested reconcile job and runs
+    # bounded recovery with needs + always(). Keep this caller job unconditional.
     permissions:
       contents: read
       pull-requests: write
-      issues: read
+      issues: write
       actions: write
       checks: read
       statuses: write
-    uses: r0w4n/central-ai-workflow/.github/workflows/reconcile-review.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
+    uses: r0w4n/central-ai-workflow/.github/workflows/reconcile-and-recover.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       automation_pr_author: central-ai-publisher[bot]
       approved_base: ${{ github.event.repository.default_branch }}
       required_checks: '["Integration tests", "Secondary integration tests"]'
+      owner: r0w4n
       review_router: adversarial-review.yml
       handover_recovery: true
       # Publish only for approved AI PRs; do not make this globally required.
       publish_native_statuses: true
       publish_ai_policy_shadow: true
-      native_auto_merge: true
+      reconciler_workflow: ai-review-reconciliation.yml
+      dispatch_workflow: 'implement=opencode-ai-task.yml,reconcile=adversarial-review.yml'
+      driver_routes: 'remediate=opencode-ai-task.yml,revise=opencode-ai-task.yml'
     secrets:
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
