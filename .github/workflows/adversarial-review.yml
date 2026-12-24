@@ -31,7 +31,7 @@ jobs:
       actions: write
       checks: read
       statuses: write
-    uses: r0w4n/central-ai-workflow/.github/workflows/bounded-review.yml@ebee3783e245e4b502a028e7e603f74cf8bda7f9
+    uses: r0w4n/central-ai-workflow/.github/workflows/bounded-review.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       pr_number: ${{ format('{0}', github.event.issue.number || github.event.inputs.pr_number) }}
       automation_pr_author: central-ai-publisher[bot]
@@ -55,7 +55,7 @@ jobs:
       pull-requests: write
       actions: read
       checks: read
-    uses: r0w4n/central-ai-workflow/.github/workflows/adversarial-review.yml@ebee3783e245e4b502a028e7e603f74cf8bda7f9
+    uses: r0w4n/central-ai-workflow/.github/workflows/adversarial-review.yml@684bc872ccf886a4c2f7da568a4a5bcd6ad828c7
     with:
       pr_number: ${{ format('{0}', github.event.issue.number) }}
       comment_id: ${{ format('{0}', github.event.comment.id) }}
