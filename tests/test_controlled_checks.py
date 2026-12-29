@@ -20,14 +20,20 @@ class ControlledCheckOwnership(unittest.TestCase):
         body = text(name)
         trigger = re.search(r"^on:\n(.*?)^permissions:", body, re.S | re.M)
         self.assertIsNotNone(trigger)
-        self.assertRegex(trigger.group(1), r"pull_request:\s*\n\s*branches:\s*\['ai/issue-\*'\]")
+        self.assertRegex(trigger.group(1), r"pull_request:\s*\n")
+        # pull_request.branches filters the BASE branch: Central PRs target
+        # main, so a branch filter would disable the checks for Central PRs.
+        self.assertNotRegex(trigger.group(1), r"pull_request:[\s\S]*?\bbranches:")
         condition = re.search(rf"^  {job}:\n(.*?)(?=^    steps:)", body, re.S | re.M)
         self.assertIsNotNone(condition)
         self.assertIn("github.event.pull_request.user.login == 'central-ai-publisher[bot]'",
                       condition.group(1))
         self.assertIn("contains(github.event.pull_request.body, '<!-- central-ai-generated-pr -->')",
                       condition.group(1))
+        self.assertIn("startsWith(github.head_ref, 'ai/issue-')", condition.group(1))
+        self.assertIn("github.event_name == 'pull_request'", condition.group(1))
         self.assertIn("github.event_name == 'workflow_dispatch'", condition.group(1))
+        self.assertIn("github.ref == 'refs/heads/main'", condition.group(1))
 
     def test_controlled_pending_check_ignores_manual_prs(self):
         self.assert_owned_scope("controlled-pending-check.yml", "hold")
@@ -35,11 +41,9 @@ class ControlledCheckOwnership(unittest.TestCase):
     def test_controlled_policy_check_ignores_manual_prs(self):
         self.assert_owned_scope("controlled-policy-check.yml", "policy")
 
-    def test_manual_pr_branch_does_not_match_owned_branch_filter(self):
-        # The trigger branch pattern only accepts Central ai/issue-<n> branches.
-        for name in ("controlled-pending-check.yml", "controlled-policy-check.yml"):
-            self.assertNotIn("branches: ['canary/", text(name))
-        self.assertFalse(re.fullmatch(r"ai/issue-.*", "canary/peer-review-clean-test"))
+    def test_manual_pr_head_branch_is_excluded(self):
+        self.assertFalse("canary/peer-review-clean-test".startswith("ai/issue-"))
+        self.assertTrue("ai/issue-123".startswith("ai/issue-"))
 
 
 if __name__ == "__main__":

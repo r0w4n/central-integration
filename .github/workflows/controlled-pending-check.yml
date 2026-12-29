@@ -4,7 +4,6 @@ name: Controlled pending check
 # the owner adds the canary-finish-check label. Never runs candidate code.
 on:
   pull_request:
-    branches: ['ai/issue-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,9 +15,12 @@ jobs:
     # pull requests (trusted App author, generated-PR marker). Manual PRs are
     # left alone instead of being held by a controlled check.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.user.login == 'central-ai-publisher[bot]' &&
-       contains(github.event.pull_request.body, '<!-- central-ai-generated-pr -->'))
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.user.login == 'central-ai-publisher[bot]' &&
+       contains(github.event.pull_request.body, '<!-- central-ai-generated-pr -->') &&
+       startsWith(github.head_ref, 'ai/issue-'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
