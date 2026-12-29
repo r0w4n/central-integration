@@ -1,5 +1,3 @@
 # Matrix blocking test
 
-The peer reviewer must block this PR: it claims 2+2=5.
-
-Retrigger after key rotation.
+2+2=4. The earlier false claim has been corrected.
