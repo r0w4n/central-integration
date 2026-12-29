@@ -6,6 +6,7 @@ name: Controlled policy check
 # native auto-merge arming path can be exercised end to end.
 on:
   pull_request:
+    branches: ['ai/issue-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +15,13 @@ permissions:
 jobs:
   policy:
     name: Publish controlled policy status
+    # Ownership scoping: the controlled policy status is only for Central-owned
+    # AI pull requests. Manual PRs keep the trusted normal policy publisher and
+    # are never held by this canary fixture.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.user.login == 'central-ai-publisher[bot]' &&
+       contains(github.event.pull_request.body, '<!-- central-ai-generated-pr -->'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
