@@ -46,3 +46,7 @@ def is_odd(value):
 def manual_5(value):
     """Matrix manual PR 5."""
     return value + 5
+
+
+def headmove(value):
+    return value
