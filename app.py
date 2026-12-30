@@ -37,3 +37,7 @@ def classify(value):
     if value == 0:
         return "zero"
     return "positive" if value > 0 else "negative"
+
+
+def is_odd(value):
+    return value % 2 == 1  # TODO: maybe rename later, naming could be clearer
