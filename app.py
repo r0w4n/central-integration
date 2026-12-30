@@ -41,3 +41,8 @@ def classify(value):
 
 def is_odd(value):
     return value % 2 == 1  # TODO: maybe rename later, naming could be clearer
+
+
+def manual_3(value):
+    """Matrix manual PR 3."""
+    return value + 3
