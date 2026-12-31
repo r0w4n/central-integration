@@ -1,0 +1,36 @@
+name: Issue planner readiness canary
+
+on:
+  issues:
+    types: [status_changed]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Isolated fixture issue number
+        type: string
+        required: true
+      command:
+        description: Readiness operation for the fixture
+        type: choice
+        options: [inspect, confirm]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  readiness:
+    # Central delivers only issues with an explicit ai-task label. This
+    # isolated fixture never receives that label or requests implementation.
+    if: >-
+      (github.event_name == 'issues' && github.event.issue.number == 117) ||
+      (github.event_name == 'workflow_dispatch' && inputs.issue_number == '117')
+    uses: r0w4n/issue-planner/.github/workflows/plan.yml@37397258c027a8f0eabfa82e8d9ac93ed3894c60
+    with:
+      owner-id: 6553343
+      todo-id: 3
+      model: opencode-go/subq-savant-1.5
+    secrets:
+      app-id: ${{ secrets.ISSUE_PLANNER_APP_ID }}
+      app-private-key: ${{ secrets.ISSUE_PLANNER_APP_PRIVATE_KEY }}
+      opencode-go-api-key: ${{ secrets.OPENCODE_GO_API_KEY }}
