@@ -12,7 +12,7 @@ on:
       command:
         description: Readiness operation for the fixture
         type: choice
-        options: [inspect, confirm]
+        options: [inspect, confirm, fixed-publish, fixed-interrupt, fixed-recover, fixed-validate]
         required: true
 
 permissions:
@@ -24,8 +24,9 @@ jobs:
     # isolated fixture never receives that label or requests implementation.
     if: >-
       (github.event_name == 'issues' && github.event.issue.number == 117) ||
-      (github.event_name == 'workflow_dispatch' && inputs.issue_number == '117')
-    uses: r0w4n/issue-planner/.github/workflows/plan.yml@37397258c027a8f0eabfa82e8d9ac93ed3894c60
+      (github.event_name == 'workflow_dispatch' && inputs.issue_number == '117' &&
+       (inputs.command == 'inspect' || inputs.command == 'confirm'))
+    uses: r0w4n/issue-planner/.github/workflows/plan.yml@62258667f5ce7f981e8a486ccc4922e959ca6729
     with:
       owner-id: 6553343
       todo-id: 3
@@ -34,3 +35,18 @@ jobs:
       app-id: ${{ secrets.ISSUE_PLANNER_APP_ID }}
       app-private-key: ${{ secrets.ISSUE_PLANNER_APP_PRIVATE_KEY }}
       opencode-go-api-key: ${{ secrets.OPENCODE_GO_API_KEY }}
+
+  fixed-protocol:
+    # The two owner-authored, unlabelled fixed-proposal fixtures.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      ((inputs.issue_number == '121' && inputs.command == 'fixed-publish') ||
+       (inputs.issue_number == '120' && (inputs.command == 'fixed-interrupt' || inputs.command == 'fixed-recover')) ||
+       ((inputs.issue_number == '120' || inputs.issue_number == '121') && inputs.command == 'fixed-validate'))
+    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@62258667f5ce7f981e8a486ccc4922e959ca6729
+    with:
+      owner-id: 6553343
+      todo-id: 3
+    secrets:
+      app-id: ${{ secrets.ISSUE_PLANNER_APP_ID }}
+      app-private-key: ${{ secrets.ISSUE_PLANNER_APP_PRIVATE_KEY }}
