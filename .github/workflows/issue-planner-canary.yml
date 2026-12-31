@@ -26,7 +26,7 @@ jobs:
       (github.event_name == 'issues' && github.event.issue.number == 117) ||
       (github.event_name == 'workflow_dispatch' && inputs.issue_number == '117' &&
        (inputs.command == 'inspect' || inputs.command == 'confirm'))
-    uses: r0w4n/issue-planner/.github/workflows/plan.yml@62258667f5ce7f981e8a486ccc4922e959ca6729
+    uses: r0w4n/issue-planner/.github/workflows/plan.yml@a0b58d389016accb94dc92f3a5505c63aada6c84
     with:
       owner-id: 6553343
       todo-id: 3
@@ -41,9 +41,10 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       ((inputs.issue_number == '121' && inputs.command == 'fixed-publish') ||
-       (inputs.issue_number == '120' && (inputs.command == 'fixed-interrupt' || inputs.command == 'fixed-recover')) ||
-       ((inputs.issue_number == '120' || inputs.issue_number == '121') && inputs.command == 'fixed-validate'))
-    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@62258667f5ce7f981e8a486ccc4922e959ca6729
+       (inputs.issue_number == '120' && inputs.command == 'fixed-interrupt') ||
+       ((inputs.issue_number == '120' || inputs.issue_number == '121') &&
+        (inputs.command == 'fixed-recover' || inputs.command == 'fixed-validate')))
+    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@a0b58d389016accb94dc92f3a5505c63aada6c84
     with:
       owner-id: 6553343
       todo-id: 3
