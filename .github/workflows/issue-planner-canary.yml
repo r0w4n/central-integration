@@ -26,7 +26,7 @@ jobs:
       (github.event_name == 'issues' && github.event.issue.number == 117) ||
       (github.event_name == 'workflow_dispatch' && inputs.issue_number == '117' &&
        (inputs.command == 'inspect' || inputs.command == 'confirm'))
-    uses: r0w4n/issue-planner/.github/workflows/plan.yml@4770bcb8a89402ea133ffaaa701ccfcd102456da
+    uses: r0w4n/issue-planner/.github/workflows/plan.yml@c63dc1f9cdbe9850f6ba8005e1a9645b34a366f6
     with:
       owner-id: 6553343
       todo-id: 3
@@ -45,8 +45,8 @@ jobs:
        ((inputs.issue_number == '120' || inputs.issue_number == '121') &&
         (inputs.command == 'fixed-recover' || inputs.command == 'fixed-validate')) ||
        (inputs.issue_number == '140' && inputs.command == 'model-confirm') ||
-       (inputs.issue_number == '148' && inputs.command == 'model-calibrate'))
-    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@4770bcb8a89402ea133ffaaa701ccfcd102456da
+       (inputs.issue_number == '149' && inputs.command == 'model-calibrate'))
+    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@c63dc1f9cdbe9850f6ba8005e1a9645b34a366f6
     with:
       command: ${{ inputs.command }}
       owner-id: 6553343
