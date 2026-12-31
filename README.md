@@ -9,7 +9,7 @@ Two independent validation workflows require **Integration tests** and **Seconda
 
 ## Owner setup (before creating test issues)
 - Central App installation must include this repository.
-- Repository Actions secrets: APP_ID, APP_PRIVATE_KEY, OPENCODE_GO_API_KEY. OPENAI_API_KEY is optional only if an authorised test uses Codex. Never print credential values.
+- Repository Actions secrets: APP_ID, APP_PRIVATE_KEY, OPENCODE_GO_API_KEY, PEER_REVIEW_APP_ID, PEER_REVIEW_APP_PRIVATE_KEY, ISSUE_PLANNER_APP_ID, ISSUE_PLANNER_APP_PRIVATE_KEY. OPENAI_API_KEY is optional only if an authorised test uses Codex. Never print credential values.
 - Ensure Central permits this private repository to call its reusable workflows.
 - Protect main: require a pull request; require both named checks and strict up-to-date branches; block force pushes and deletion; do not allow the App to bypass checks. Bootstrap PR must land before required checks are selected if they are not yet available.
 - Do not select the dynamic eligibility evidence job itself as required.
