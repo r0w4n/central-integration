@@ -1,0 +1,16 @@
+name: Issue implementer merge receipt
+
+on:
+  push:
+    branches: [main]
+    paths: [app.py, tests/test_app.py]
+
+permissions: {}
+
+jobs:
+  receipt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record downstream push
+        run: echo "Downstream main push received for $GITHUB_SHA"
