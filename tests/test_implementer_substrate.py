@@ -6,11 +6,14 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/implementer-stage-a"))
 from gateway import Gateway, Ledger, Limits, MODEL, ROUTE, Refused
+from live_trial import API_PATH, CANONICAL, MODEL as LIVE_MODEL, PROVIDER, Refused as LiveRefused
+from live_trial import catalog_bound, validate_candidate
 from probe import (
     CANDIDATE_APP, FIXTURE_TEST, PROVIDER_SENTINEL, FakeProvider, UnixHTTP, read_candidate, serving,
 )
@@ -159,3 +162,40 @@ class SubstrateTests(unittest.TestCase):
             app.write_text(text)
             with self.assertRaises(Refused):
                 read_candidate(work)
+
+    def test_live_price_and_route_require_the_pinned_catalog_contract(self):
+        model = {
+            "id": LIVE_MODEL, "canonical_id": CANONICAL, "owned_by": "opencode",
+            "api": {"chat-completions": {"base_url": f"https://{PROVIDER}{API_PATH}"}},
+            "limit": {"context": 1_000_000, "output": 131_072},
+            "cost": {"text": {"input": {"price": 0.15, "cache": {"read": 0.03}},
+                              "output": {"price": 0.5}}},
+        }
+        catalog_bound(model)
+        for name, update in (
+            ("id", "different-rung"),
+            ("cost", {"text": model["cost"]["text"], "multipliers": [{"factor": 2}]}),
+            ("limit", {"context": 1_100_000, "output": 131_072}),
+        ):
+            with self.subTest(drift=name), self.assertRaises(LiveRefused):
+                variant = deepcopy(model)
+                variant[name] = update
+                catalog_bound(variant)
+
+    def test_live_candidate_can_add_slice_but_cannot_change_existing_code_or_tests(self):
+        base = {
+            "app.py": "def sign(n):\n    return n\n",
+            "tests/test_app.py": "class ApplicationTests:\n    def test_sign(self):\n        assert True\n",
+        }
+        candidate = {
+            "app.py": base["app.py"] + "\ndef euclidean_divmod(a, b):\n    return divmod(a, b)\n",
+            "tests/test_app.py": base["tests/test_app.py"] + "\n    def test_euclidean(self):\n        assert True\n",
+        }
+        validate_candidate(candidate, base)
+        for changed in (
+            {**candidate, "app.py": candidate["app.py"].replace("return n", "return -n")},
+            {**candidate, "tests/test_app.py": candidate["tests/test_app.py"].replace("test_sign", "ignored_sign")},
+            {**candidate, ".github/workflows/extra.yml": "unexpected"},
+        ):
+            with self.assertRaises(LiveRefused):
+                validate_candidate(changed, base)

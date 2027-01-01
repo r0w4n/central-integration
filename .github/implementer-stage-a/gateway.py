@@ -30,6 +30,7 @@ class Limits:
     output_tokens: int = 128
     input_bytes: int = 65_536
     output_bytes: int = 32_768
+    tools_per_response: int = 4
     idle_seconds: float = 2
     wall_seconds: float = 8
 
@@ -103,11 +104,14 @@ class Gateway(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     request_queue_size = 8
 
-    def __init__(self, path, ledger, attempt, upstream, credential):
+    def __init__(self, path, ledger, attempt, upstream, credential, *, model=MODEL, tls=False, route=ROUTE):
         self.ledger = ledger
         self.attempt = attempt
         self.upstream = upstream
         self.credential = credential
+        self.model = model
+        self.transport = http.client.HTTPSConnection if tls else http.client.HTTPConnection
+        self.route = route
         self.slots = threading.BoundedSemaphore(self.request_queue_size)
         super().__init__(str(path), Handler)
 
@@ -155,7 +159,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if len(lengths) != 1 or not 0 < int(lengths[0]) <= limits.input_bytes:
                 raise Refused("Provider input exceeds policy.")
             data = json.loads(self.rfile.read(int(lengths[0])))
-            if (not isinstance(data, dict) or data.get("model") != MODEL or data.get("stream") is not True
+            if (not isinstance(data, dict) or data.get("model") != self.server.model or data.get("stream") is not True
                     or not isinstance(data.get("messages"), list) or "n" in data):
                 raise Refused("Unsupported model, request shape or stream mode.")
             if set(data) - {"model", "stream", "messages", "tools", "stream_options",
@@ -178,7 +182,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         # No retries or redirects in this transport. The upstream is fixed by
         # the trusted fixture, and all sandbox-supplied headers stop here.
-        with closing(http.client.HTTPConnection(*self.server.upstream, timeout=limits.idle_seconds)) as upstream:
+        with closing(self.server.transport(*self.server.upstream, timeout=limits.idle_seconds)) as upstream:
             started = False
             watchdog = None
             try:
@@ -186,9 +190,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 connection = upstream.sock
                 watchdog = threading.Timer(max(0, deadline - time.monotonic()), self.interrupt, (connection,))
                 watchdog.start()
-                upstream.request("POST", ROUTE, body=encoded, headers={
+                upstream.request("POST", self.server.route, body=encoded, headers={
                     "Authorization": f"Bearer {self.server.credential}",
                     "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                    "User-Agent": "issue-implementer-canary/1.0",
                 })
                 response = upstream.getresponse()
                 if response.status != 200 or response.headers.get_content_type() != "text/event-stream":
@@ -236,10 +242,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     break
                 frame = json.loads(event)
                 choices = frame["choices"] if isinstance(frame, dict) and "choices" in frame else None
-                if not isinstance(choices, list) or len(choices) > 1:
+                if (not isinstance(choices, list) or len(choices) > 1
+                        or frame.get("model") != self.server.model):
                     break
                 if choices:
                     if finished or not isinstance(choices[0], dict) or choices[0].get("index") != 0:
+                        break
+                    delta = choices[0].get("delta", {})
+                    tools = delta.get("tool_calls") if isinstance(delta, dict) else None
+                    if tools is not None and (not isinstance(tools, list) or any(
+                        not isinstance(tool, dict) or type(tool.get("index")) is not int
+                        or not 0 <= tool["index"] < limits.tools_per_response for tool in tools
+                    )):
                         break
                     reason = choices[0].get("finish_reason")
                     if reason not in (None, "stop", "tool_calls"):
