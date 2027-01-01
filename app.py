@@ -46,3 +46,8 @@ def is_odd(value):
 def manual_5(value):
     """Matrix manual PR 5."""
     return value + 5
+
+
+def is_even(value):
+    """Return whether an integer is even."""
+    return value % 2 == 0
