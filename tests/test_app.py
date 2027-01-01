@@ -43,6 +43,11 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(app.classify(7), "positive")
         self.assertEqual(app.classify(-2), "negative")
 
+    def test_is_even(self):
+        for value, expected in ((-4, True), (-3, False), (0, True), (7, False), (8, True)):
+            with self.subTest(value=value):
+                self.assertIs(app.is_even(value), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
