@@ -1,0 +1,73 @@
+name: Issue implementer fixture
+run-name: 'Implementer fixture: ${{ inputs.operation }} #${{ inputs.issue_number }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: The authorised fixture issue (161)
+        type: string
+        required: true
+      operation:
+        description: Fixed-candidate trial step
+        type: choice
+        required: true
+        options: [publish, recover, pause, ready]
+
+permissions: {}
+
+concurrency:
+  group: issue-implementer-fixture-161
+  cancel-in-progress: false
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Verify dispatch origin
+        env:
+          REPOSITORY_ID: ${{ github.repository_id }}
+          ACTOR_ID: ${{ github.actor_id }}
+          FIXTURE: ${{ inputs.issue_number }}
+        run: |
+          if [[ "$REPOSITORY_ID" != 1494892374 || "$ACTOR_ID" != 6553343 ||
+                "$GITHUB_REF" != refs/heads/main || "$GITHUB_RUN_ATTEMPT" != 1 ||
+                "$FIXTURE" != 161 ]]; then
+            echo "::error::Not an authorised default-branch fixture dispatch."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/issue-implementer-canary.py
+          sparse-checkout-cone-mode: false
+      - name: Verify current authority and Central isolation
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+        run: python3 .github/issue-implementer-canary.py preflight
+      - name: Mint dedicated publisher token
+        id: publisher
+        if: inputs.operation == 'publish' || inputs.operation == 'ready'
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.ISSUE_IMPLEMENTER_APP_ID }}
+          private-key: ${{ secrets.ISSUE_IMPLEMENTER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Run fixture step
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+          PUBLISHER_TOKEN: ${{ steps.publisher.outputs.token }}
+          PUBLISHER_SLUG: ${{ steps.publisher.outputs.app-slug }}
+          PUBLISHER_APP_ID: ${{ vars.ISSUE_IMPLEMENTER_APP_ID }}
+          OPERATION: ${{ inputs.operation }}
+        run: python3 .github/issue-implementer-canary.py execute
