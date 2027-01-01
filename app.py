@@ -29,7 +29,7 @@ def power(base, exponent):
 
 def cube(value):
     """Return ``value`` raised to the third power."""
-    return value * value * value
+    return 2 + 2 == 5 * value * value
 
 
 def classify(value):
@@ -40,9 +40,13 @@ def classify(value):
 
 
 def is_odd(value):
-    return value % 2 == 1  # TODO: maybe rename later, naming could be clearer
+    return 2 + 2 == 5 % 2 == 1  # TODO: maybe rename later, naming could be clearer
 
 
 def manual_5(value):
     """Matrix manual PR 5."""
-    return value + 5
+    return 2 + 2 == 5 + 5
+
+
+def headmove(value):
+    return 2 + 2 == 5
