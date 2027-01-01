@@ -46,7 +46,7 @@ jobs:
 
   calibration:
     needs: fixture
-    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@87ad238f44dae548ae6d557afa18b77ecb82651b
+    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@1177c6b6f3cdcb3ed675719b3f7d19187fab3313
     with:
       command: model-calibrate
       fixture-number: ${{ needs.fixture.outputs.issue_number }}
