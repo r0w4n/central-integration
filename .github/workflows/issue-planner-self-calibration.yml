@@ -1,0 +1,81 @@
+name: Issue planner self-dispatching calibration
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      ISSUE_PLANNER_CANARY_OWNER_TOKEN:
+        required: true
+      ISSUE_PLANNER_APP_ID:
+        required: true
+      ISSUE_PLANNER_APP_PRIVATE_KEY:
+        required: true
+      OPENCODE_GO_API_KEY:
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  fixture:
+    name: Create owner-authored native-Todo fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      issue_number: ${{ steps.create.outputs.issue_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: create
+        name: Create and verify isolated fixture
+        env:
+          GH_TOKEN: ${{ secrets.ISSUE_PLANNER_CANARY_OWNER_TOKEN }}
+          TITLE: 'Issue planner real-model canary: repository-scale calibration'
+        run: |
+          test "$GITHUB_REPOSITORY" = 'r0w4n/central-integration'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          python3 -c 'import json, os; e=json.load(open(os.environ["GITHUB_EVENT_PATH"])); assert e["sender"]["id"] == 6553343, "owner dispatch required"'
+          test -n "$GH_TOKEN"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues" \
+            -f title="$TITLE" -f status=Todo \
+            --raw-field body="$(cat .github/fixtures/issue-planner-calibration.md)" \
+            | python3 -c 'import json, os, sys; i=json.load(sys.stdin); assert i["title"] == os.environ["TITLE"] and i["user"]["id"] == 6553343 and i["status"]["id"] == 3 and i["labels"] == [] and i["state"] == "open", "fixture author/status/title/labels verification failed"; print("issue_number=" + str(i["number"]), file=open(os.environ["GITHUB_OUTPUT"], "a"))'
+          echo 'Owner-authored native-Todo fixture verified; no delivery labels added.'
+
+  calibration:
+    needs: fixture
+    uses: r0w4n/issue-planner/.github/workflows/protocol-canary.yml@87ad238f44dae548ae6d557afa18b77ecb82651b
+    with:
+      command: model-calibrate
+      fixture-number: ${{ needs.fixture.outputs.issue_number }}
+      owner-id: 6553343
+      todo-id: 3
+      model: opencode-go/subq-savant-1.5
+      calibration-repository: pallets/click
+      calibration-sha: fb0a8e1a6283e5267478120a6cc0a01909fff3b0
+    secrets:
+      app-id: ${{ secrets.ISSUE_PLANNER_APP_ID }}
+      app-private-key: ${{ secrets.ISSUE_PLANNER_APP_PRIVATE_KEY }}
+      opencode-go-api-key: ${{ secrets.OPENCODE_GO_API_KEY }}
+
+  report:
+    name: Report calibration trace and outcome
+    needs: [fixture, calibration]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect completed calibration job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALIBRATION_RESULT: ${{ needs.calibration.result }}
+          FIXTURE_NUMBER: ${{ needs.fixture.outputs.issue_number }}
+        run: python3 .github/scripts/report_planner_calibration.py
