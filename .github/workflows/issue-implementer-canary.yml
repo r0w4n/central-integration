@@ -59,7 +59,7 @@ jobs:
         if: inputs.operation == 'publish' || inputs.operation == 'ready'
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
-          app-id: ${{ vars.ISSUE_IMPLEMENTER_APP_ID }}
+          app-id: ${{ secrets.ISSUE_IMPLEMENTER_APP_ID }}
           private-key: ${{ secrets.ISSUE_IMPLEMENTER_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
@@ -68,6 +68,6 @@ jobs:
           JOURNAL_TOKEN: ${{ github.token }}
           PUBLISHER_TOKEN: ${{ steps.publisher.outputs.token }}
           PUBLISHER_SLUG: ${{ steps.publisher.outputs.app-slug }}
-          PUBLISHER_APP_ID: ${{ vars.ISSUE_IMPLEMENTER_APP_ID }}
+          PUBLISHER_APP_ID: ${{ secrets.ISSUE_IMPLEMENTER_APP_ID }}
           OPERATION: ${{ inputs.operation }}
         run: python3 .github/issue-implementer-canary.py execute
