@@ -34,7 +34,7 @@ The fake run ends at trusted capture and verifies only its fixed candidate; it m
 
 ## Stage B: real-model trial
 
-The owner-dispatched `issue-implementer-live.yml` handles only [issue #166](https://github.com/r0w4n/central-integration/issues/166). After the protected bootstrap merges, reserve an isolated window using the same five Central workflow fences as the deterministic trial. Keep the base pinned and all merge gates active.
+The owner-dispatched `issue-implementer-live.yml` handles only [issue #171](https://github.com/r0w4n/central-integration/issues/171), a fresh fixture grant with the same frozen Euclidean contract as #166. The earlier #166 generation stopped unverified and its journal stays untouched as evidence. After the protected bootstrap merges, reserve an isolated window using the same five Central workflow fences as the deterministic trial. Keep the base pinned and all merge gates active.
 
 The controller verifies every public free catalogue before inference. Use these hardcoded rungs in order:
 
@@ -52,4 +52,4 @@ When a rung stops without a verified infrastructure failure, the sandbox emits o
 
 1. Dispatch `implement` once. Confirm one App draft and attributable CI on its exact head. An actual test failure can authorize `ci`; a cancelled, infrastructure, unrelated or stale result does not. `ready` requires both actual test steps to pass.
 2. On the ready PR, dispatch `review` only for an exact-head blocking check and App-authored review; dispatch `ci` only for attributable failed test steps. A new accepted candidate advances the same PR without rewriting history. A clean initial delivery is useful evidence but does not prove either remediation path in the absence of a real failure.
-3. Inspect the final head. The owner posts `Fixture complete for <head-sha>.` on #166 as a new, unedited comment. Dispatch `complete` to attach `Closes #166` to the verified head. The owner releases the separately held policy by adding `canary-finish-check` to the PR only after current independent review and CI. Let GitHub merge; verify the exact downstream receipt and issue state before restoring Central workflows.
+3. Inspect the final head. The owner posts `Fixture complete for <head-sha>.` on #171 as a new, unedited comment. Dispatch `complete` to attach `Closes #171` to the verified head. The owner releases the separately held policy by adding `canary-finish-check` to the PR only after current independent review and CI. Let GitHub merge; verify the exact downstream receipt and issue state before restoring Central workflows.

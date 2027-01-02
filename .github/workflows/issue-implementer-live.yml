@@ -1,11 +1,11 @@
 name: Real implementer canary
-run-name: 'Real implementer: ${{ inputs.operation }} #166'
+run-name: 'Real implementer: ${{ inputs.operation }} #171'
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Isolated delivery action for issue 166
+        description: Isolated delivery action for issue 171
         type: choice
         required: true
         options: [implement, review, ci, ready, complete]
@@ -13,7 +13,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: issue-implementer-166
+  group: issue-implementer-171
   cancel-in-progress: false
 
 env:
