@@ -27,10 +27,10 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 GitHub, Refused, require = bootstrap.GitHub, bootstrap.Refused, bootstrap.require
 REPO, REPO_ID, OWNER, SHA = bootstrap.REPO, bootstrap.REPO_ID, bootstrap.OWNER, bootstrap.SHA
-ISSUE = 166
-ISSUE_ID = 7438233521
+ISSUE = 171
+ISSUE_ID = 7452263718
 CONTRACT = "dde7b794a9c8b0c699b95bf90e028c8020b0651d5a11dd3411126ff63dfa5419"
-BRANCH = "implementer-canary/issue-166-g1"
+BRANCH = "implementer-canary/issue-171-g1"
 WORKFLOW = ".github/workflows/issue-implementer-live.yml"
 MARKER = "<!-- issue-implementer-real:v1 "
 FILES = ("app.py", "tests/test_app.py")
@@ -228,7 +228,7 @@ class PoolRunner:
             "model": rung.model, "context": SESSION_CONTEXT, "output": output, "wall_seconds": LIMITS.wall_seconds,
             "prompt": prompt, "probe": probe,
         }), encoding="utf-8")
-        container = f"implementer-166-{self.run}"
+        container = f"implementer-{ISSUE}-{self.run}"
         command = [
             "docker", "run", "--rm", "--name", container, "--pull=never", "--network=none", "--read-only",
             "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=1g", "--cpus=2",
@@ -485,7 +485,7 @@ class Trial(bootstrap.Fixture):
             row.get("microdollars") == 0 and row.get("slots") == list(range(1, CALLS + 1)) for row in prior
         ), "The free generation allowance is unavailable.")
         origin = self.snapshot(head)
-        with tempfile.TemporaryDirectory(prefix="live-166-", dir="/tmp") as directory:
+        with tempfile.TemporaryDirectory(prefix=f"live-{ISSUE}-", dir="/tmp") as directory:
             root = Path(directory)
             work, socket_dir = root / "work", root / "socket"
             work.mkdir()

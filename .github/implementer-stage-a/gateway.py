@@ -212,13 +212,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         limits = self.server.ledger.limits
         deadline = self.deadline
+        consumed = False
         try:
             if self.path != ROUTE or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding"):
                 raise Refused("Unsupported provider route or encoding.", code="unsupported_route")
             lengths = self.headers.get_all("Content-Length", [])
             if len(lengths) != 1 or not 0 < int(lengths[0]) <= limits.input_bytes:
                 raise Refused("Provider input exceeds policy.", code="content_length")
-            data = json.loads(self.rfile.read(int(lengths[0])))
+            raw = self.rfile.read(int(lengths[0]))
+            consumed = True
+            data = json.loads(raw)
             if (not isinstance(data, dict) or data.get("model") != self.server.model or data.get("stream") is not True
                     or not isinstance(data.get("messages"), list) or "n" in data):
                 raise Refused("Unsupported model, request shape or stream mode.", code="request_shape")
@@ -241,6 +244,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if len(encoded) > limits.input_bytes or time.monotonic() >= deadline:
                 raise Refused("Provider request exceeds its input or wall limit.", code="request_limit")
         except (Refused, ValueError, OSError) as error:
+            if not consumed and not self.headers.get("Transfer-Encoding") and not self.headers.get("Content-Encoding"):
+                lengths = self.headers.get_all("Content-Length", [])
+                try:
+                    remaining = int(lengths[0]) if len(lengths) == 1 else 0
+                    if 0 < remaining <= limits.input_bytes:
+                        while remaining:
+                            chunk = self.rfile.read(min(remaining, 4096))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                except (OSError, ValueError):
+                    pass
             if self.server.free_only:
                 code = error.code if isinstance(error, Refused) else (
                     "request_parse" if isinstance(error, ValueError) else "request_read_error")
