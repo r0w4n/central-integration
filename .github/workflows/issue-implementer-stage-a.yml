@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - name: Verify caps, malformed streams and gateway process death
         run: python3 -m unittest discover -s tests -p test_implementer_substrate.py -v
+      - name: Verify the public free catalogues without inference
+        run: PYTHONPATH=.github/implementer-stage-a python3 -c 'from free_pool import verify_public_pool; verify_public_pool()'
       - name: Fetch pinned OpenCode and sandbox image
         run: |
           set -euo pipefail

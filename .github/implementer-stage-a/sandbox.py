@@ -43,17 +43,20 @@ def run(binary, gateway, *, check_container, work_order=None):
                 raise RuntimeError("The sandbox has an external route.")
         print("Sandbox has loopback only, no host socket, and no publisher checkout.", flush=True)
     if any(name in os.environ for name in (
-        "FIXTURE_PROVIDER_KEY", "OPENCODE_GO_API_KEY", "GITHUB_TOKEN", "JOURNAL_TOKEN", "PUBLISHER_TOKEN",
+        "FIXTURE_PROVIDER_KEY", "OPENCODE_GO_API_KEY", "XKIRO_API_KEY", "OPENROUTER_API_KEY",
+        "GITHUB_TOKEN", "JOURNAL_TOKEN", "PUBLISHER_TOKEN",
     )):
         raise RuntimeError("Unexpected credentials in sandbox environment.")
 
     model, context, output = "stage-a", 8192, 128
     prompt = "Use the provided fixture tools to correct the sign helper and run the fixture test."
     budget_ms = 12_000
+    probe = False
     if work_order:
         order = json.loads(Path(work_order).read_text())
         model, context, output, prompt = order["model"], order["context"], order["output"], order["prompt"]
         budget_ms = order["wall_seconds"] * 1000 + 2000
+        probe = order.get("probe") is True
 
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Relay) as relay:
         relay.daemon_threads = True
@@ -62,14 +65,13 @@ def run(binary, gateway, *, check_container, work_order=None):
         threading.Thread(target=relay.serve_forever, daemon=True).start()
         with Path("opencode.json").open("x") as config:
             json.dump({
-                "permissions": [
-                    {"action": "*", "resource": "*", "effect": "deny"},
+                "permissions": [{"action": "*", "resource": "*", "effect": "deny"}] + ([] if probe else [
                     {"action": "read", "resource": "app.py", "effect": "allow"},
                     {"action": "read", "resource": "tests/test_app.py", "effect": "allow"},
                     {"action": "edit", "resource": "app.py", "effect": "allow"},
                     {"action": "edit", "resource": "tests/test_app.py", "effect": "allow"},
                     {"action": "shell", "resource": "python3 -m unittest discover -s tests -v", "effect": "allow"},
-                ],
+                ]),
                 "providers": {"fixture": {
                     "name": "Isolated fixture gateway",
                     "env": ["FIXTURE_GATEWAY_KEY"],
@@ -109,6 +111,9 @@ def run(binary, gateway, *, check_container, work_order=None):
                 if not any(event.get("type") == "step_finish" and event.get("part", {}).get("reason") == "stop"
                            for event in events):
                     raise RuntimeError("Missing tool-loop completion.")
+                if probe and not any(event.get("type") == "text" and event.get("part", {}).get("text")
+                                     for event in events):
+                    raise RuntimeError("No verified OpenCode Free probe text.")
             elif not any(event.get("part", {}).get("text") == "FAKE_PROVIDER_OK" for event in events):
                 raise RuntimeError("OpenCode did not report the verified fixture completion.")
             print("Bounded OpenCode process reported the fixture completion.", flush=True)

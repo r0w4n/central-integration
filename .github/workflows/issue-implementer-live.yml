@@ -19,6 +19,7 @@ concurrency:
 env:
   OPERATION: ${{ inputs.operation }}
   REVIEWER_MODEL: ${{ vars.PEER_REVIEW_MODEL }}
+  REVIEWER_ENDPOINT: ${{ vars.PEER_REVIEW_ENDPOINT }}
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
@@ -35,6 +36,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+      statuses: read
     env:
       IMAGE: python@sha256:139b4d7d7a59d354cc889099e972f4b3e1652b71ee03209024e74c76660d8ac7
       OPENCODE_SHA256: da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60
@@ -61,7 +63,9 @@ jobs:
       - name: Reserve maximum spend and run the isolated model
         env:
           JOURNAL_TOKEN: ${{ github.token }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
           OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           python3 .github/implementer-stage-a/live_trial.py model \
             "$RUNNER_TEMP/stage-a-release/opencode" "$IMAGE" "$RUNNER_TEMP/candidate.json"
@@ -84,9 +88,11 @@ jobs:
     timeout-minutes: 6
     permissions:
       actions: read
+      checks: read
       contents: read
       issues: write
       pull-requests: read
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

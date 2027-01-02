@@ -64,6 +64,9 @@ class FakeRequest(http.server.BaseHTTPRequestHandler):
             self.send_error(400, "Fake provider contract violation.")
             return
         self.server.accepted.set()
+        if self.server.mode == "auth":
+            self.send_error(403, "Fixture provider refused the credential.")
+            return
         if self.server.mode == "stall":
             self.server.resume.wait(timeout=12)
             return
