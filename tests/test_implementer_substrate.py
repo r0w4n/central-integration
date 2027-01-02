@@ -1,7 +1,9 @@
 import http.client
 import json
 import multiprocessing
+import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,9 +15,13 @@ from unittest.mock import Mock, patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/implementer-stage-a"))
+import sandbox
 from free_pool import CatalogueError, POOL, verify_key, verify_record
 from gateway import Gateway, Ledger, Limits, MODEL, ROUTE, Refused
-from live_trial import Refused as LiveRefused, Trial, rotation_reason, validate_candidate
+from live_trial import (
+    Refused as LiveRefused, Trial, classify_outcome, gateway_evidence, parse_sandbox_evidence,
+    rotation_reason, validate_candidate,
+)
 from probe import (
     CANDIDATE_APP, FIXTURE_TEST, PROVIDER_SENTINEL, FakeProvider, UnixHTTP, read_candidate, serving,
 )
@@ -234,9 +240,9 @@ class SubstrateTests(unittest.TestCase):
         files = {"app.py": "revised"}
         denied = SimpleNamespace(infrastructure_failure="auth", policy_failure=False)
         confirmed = SimpleNamespace(infrastructure_failure=None, policy_failure=False)
-        runner.execute.side_effect = [(1, denied, [("xkiro", 1, None)]),
-                                      (1, denied, [("opencode:probe", 1, None)]),
-                                      (0, confirmed, [("openrouter", 1, 1)])]
+        runner.execute.side_effect = [(1, denied, [("xkiro", 1, None)], None),
+                                      (1, denied, [("opencode:probe", 1, None)], None),
+                                      (0, confirmed, [("openrouter", 1, 1)], None)]
         runner.ledger.evidence.side_effect = [
             [("xkiro", 1, None)],
             [("xkiro", 1, None), ("opencode:probe", 1, None)],
@@ -257,6 +263,147 @@ class SubstrateTests(unittest.TestCase):
     def test_quality_failure_does_not_rotate(self):
         gateway = SimpleNamespace(infrastructure_failure=None, policy_failure=True)
         self.assertIsNone(rotation_reason(1, gateway, unchanged=True))
+
+    def test_sandbox_records_structured_evidence_without_sensitive_content(self):
+        work = self.root / "sandbox-work"
+        (work / "tests").mkdir(parents=True)
+        home = self.root / "sandbox-home"
+        home.mkdir()
+        env = {"PATH": os.environ["PATH"], "HOME": str(home),
+               "PYTHONDONTWRITEBYTECODE": "1"}
+        script = self.root / "fake-opencode"
+        script.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "print(json.dumps({\"type\": \"step_start\"}))\n"
+            "print(json.dumps({\"type\": \"error\", \"error\": {\"type\": \"provider.auth\", "
+            "\"status\": 403, \"message\": \"CANDIDATE_SECRET\", \"response\": {\"body\": \"CANDIDATE_SECRET\"}}}))\n"
+            "sys.exit(1)\n"
+        )
+        script.chmod(0o755)
+        failure = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[1] / ".github/implementer-stage-a/sandbox.py"),
+             str(script), str(self.root / "unused-socket"), "smoke"],
+            cwd=work, env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(failure.returncode, 1)
+        self.assertIn("Sandbox did not complete: RuntimeError", failure.stderr)
+        self.assertNotIn("CANDIDATE_SECRET", failure.stderr)
+        evidence = parse_sandbox_evidence(failure.stderr)
+        self.assertEqual(evidence["category"], "local_opencode")
+        self.assertEqual(evidence["code"], "opencode_exit")
+        self.assertEqual(evidence["opencode_returncode"], 1)
+        self.assertEqual(evidence["error_events"], 1)
+        self.assertEqual(evidence["error_types"], ["provider.auth"])
+        self.assertEqual(evidence["error_statuses"], [403])
+
+        script.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "print(json.dumps({\"type\": \"text\", \"part\": {\"text\": \"FAKE_PROVIDER_OK\"}}))\n"
+            "print(json.dumps({\"type\": \"step_finish\", \"part\": {\"reason\": \"stop\"}}))\n"
+        )
+        success = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[1] / ".github/implementer-stage-a/sandbox.py"),
+             str(script), str(self.root / "unused-socket"), "smoke"],
+            cwd=work, env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(success.returncode, 0)
+        evidence = parse_sandbox_evidence(success.stderr)
+        self.assertEqual((evidence["category"], evidence["code"], evidence["step_finish_stop"]),
+                         ("ok", "completed", True))
+        self.assertIsNone(parse_sandbox_evidence("no evidence"))
+        self.assertIsNone(parse_sandbox_evidence("SANDBOX_EVIDENCE " + "x" * 70_000))
+
+    def test_gateway_evidence_classifies_outcomes_without_rotation(self):
+        sandbox_evidence = {"schema": 1, "category": "local_opencode", "code": "opencode_exit",
+                            "opencode_returncode": 1, "transcript_bytes": 80, "event_count": 2,
+                            "error_events": 1, "retry_events": 0, "step_finish_stop": False,
+                            "last_event": "error", "error_types": ["provider.internal"],
+                            "error_statuses": [502]}
+        clean = SimpleNamespace(infrastructure_failure=None, policy_failure=False)
+        self.assertEqual(classify_outcome(1, clean, [("calls", 1, None)], sandbox_evidence),
+                         "local_opencode_failure")
+        self.assertEqual(classify_outcome(1, clean, [("calls", 1, None)], None),
+                         "sandbox_evidence_missing")
+        setup = dict(sandbox_evidence, category="sandbox_setup", code="external_route")
+        self.assertEqual(classify_outcome(1, clean, [], setup), "sandbox_setup_failure")
+
+        with serving(FakeProvider()) as provider:
+            path = self.root / "policy"
+            with serving(Gateway(path, self.ledger, "policy", provider.server_address, PROVIDER_SENTINEL,
+                                 free_only=True)) as gateway:
+                self.assertEqual(post(path, route="/unmetered")[0], 400)
+                evidence = gateway_evidence(gateway)
+                self.assertEqual(evidence["records"],
+                                 [{"kind": "request_rejected", "code": "unsupported_route", "upstream_status": None}])
+                self.assertEqual(classify_outcome(1, gateway, [], sandbox_evidence),
+                                 "gateway_policy_rejection")
+                self.assertNotIn(PROVIDER_SENTINEL, json.dumps(evidence))
+
+        with serving(FakeProvider("truncated")) as provider:
+            path = self.root / "stream"
+            with serving(Gateway(path, self.ledger, "stream", provider.server_address, PROVIDER_SENTINEL,
+                                 free_only=True)) as gateway:
+                status, body = post(path)
+                self.assertNotIn(b"data: [DONE]", body)
+                evidence = gateway_evidence(gateway)
+                self.assertEqual(evidence["records"][0]["kind"], "stream_unverified")
+                self.assertEqual(evidence["records"][0]["code"], "stream_incomplete")
+                self.assertEqual(classify_outcome(1, gateway, self.ledger.evidence()[-1:], sandbox_evidence),
+                                 "unverified_upstream")
+
+        with serving(FakeProvider("rejected")) as provider:
+            path = self.root / "upstream"
+            with serving(Gateway(path, self.ledger, "upstream", provider.server_address, PROVIDER_SENTINEL,
+                                 free_only=True)) as gateway:
+                self.assertEqual(post(path)[0], 502)
+                evidence = gateway_evidence(gateway)
+                self.assertEqual(evidence["records"], [
+                    {"kind": "upstream_rejected", "code": "upstream_status", "upstream_status": 400}])
+                self.assertEqual(classify_outcome(1, gateway, self.ledger.evidence()[-1:], sandbox_evidence),
+                                 "unverified_upstream")
+
+        self.assertEqual(classify_outcome(0, clean, [("calls", 1, 1)], sandbox_evidence,
+                                          files_changed=True), "local_opencode_failure")
+        self.assertEqual(classify_outcome(0, clean, [("calls", 1, None)], sandbox_evidence),
+                         "local_opencode_failure")
+        ok = dict(sandbox_evidence, category="ok", code="completed")
+        self.assertIsNone(classify_outcome(0, clean, [("calls", 1, 1)], ok, files_changed=True))
+        self.assertEqual(classify_outcome(0, clean, [("calls", 1, None)], ok), "incomplete_ledger")
+
+    def test_unverified_outcome_journals_evidence_and_stops_without_rotation(self):
+        trial = object.__new__(Trial)
+        trial.records = {}
+        trial.authority = Mock()
+        trial.journal = Mock()
+        gateway = SimpleNamespace(
+            infrastructure_failure=None, policy_failure=True,
+            failure_evidence=lambda: {
+                "schema": 1, "infrastructure_failure": None, "policy_failure": True,
+                "records": [{"kind": "request_rejected", "code": "request_field", "upstream_status": None}],
+                "dropped": 0,
+            },
+        )
+        sandbox_evidence = {"schema": 1, "category": "local_opencode", "code": "opencode_exit",
+                            "opencode_returncode": 1, "transcript_bytes": 80, "event_count": 2,
+                            "error_events": 1, "retry_events": 0, "step_finish_stop": False,
+                            "last_event": "error", "error_types": ["provider.internal"],
+                            "error_statuses": [403]}
+        runner = Mock()
+        runner.execute.return_value = (1, gateway, [("xkiro:attempt", 1, None)], sandbox_evidence)
+        source = {"app.py": "starting candidate"}
+        with patch("live_trial.verify_key"), patch("live_trial.read_work", return_value=source):
+            with self.assertRaisesRegex(LiveRefused, "gateway_policy_rejection"):
+                trial.select_rung(runner, "head", "prompt", source,
+                                  {rung.name: f"{rung.name}-fixture-key" for rung in POOL})
+        self.assertEqual([call.args[0] for call in trial.journal.call_args_list],
+                         ["assigned-xkiro", "unverified-xkiro"])
+        self.assertEqual(runner.execute.call_count, 1)
+        details = trial.journal.call_args.kwargs
+        self.assertEqual(details["classification"], "gateway_policy_rejection")
+        self.assertEqual(details["gateway"]["records"][0]["code"], "request_field")
+        self.assertNotIn("starting candidate", json.dumps(details))
 
     def test_live_candidate_can_add_slice_but_cannot_change_existing_code_or_tests(self):
         base = {

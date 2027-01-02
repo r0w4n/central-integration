@@ -44,6 +44,123 @@ ATTEMPTS = ("implement", "review", "ci")
 MAX_FILE = 20_000
 LIMITS = Limits(calls=CALLS, spend=CALLS * (1_000_000 + 8192), input_tokens=1_000_000,
                 output_tokens=8192, output_bytes=262_144, idle_seconds=35, wall_seconds=90)
+SANDBOX_EVIDENCE_PREFIX = "SANDBOX_EVIDENCE "
+SANDBOX_MAX_OUTPUT = 65_536
+SANDBOX_CATEGORIES = {"ok", "local_opencode", "sandbox_config", "sandbox_setup", "sandbox_local"}
+SANDBOX_EVENTS = {
+    "step_start", "step_finish", "text", "tool_call", "tool_result", "error", "retry", "reasoning", "other",
+}
+GATEWAY_KINDS = {"request_rejected", "upstream_rejected", "stream_unverified", "infrastructure", "policy_rejected"}
+CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+TYPE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,63}")
+
+
+def parse_sandbox_evidence(stderr):
+    if not isinstance(stderr, str) or len(stderr.encode("utf-8", "replace")) > SANDBOX_MAX_OUTPUT:
+        return None
+    lines = [line for line in stderr.splitlines() if line.startswith(SANDBOX_EVIDENCE_PREFIX)]
+    if not lines:
+        return None
+    try:
+        row = json.loads(lines[-1][len(SANDBOX_EVIDENCE_PREFIX):])
+    except ValueError:
+        return None
+    if not isinstance(row, dict) or row.get("schema") != 1:
+        return None
+    category, code = row.get("category"), row.get("code")
+    if category not in SANDBOX_CATEGORIES or not isinstance(code, str) or not CODE_RE.fullmatch(code):
+        return None
+    returncode = row.get("opencode_returncode")
+    if returncode is not None and (type(returncode) is not int or not -255 <= returncode <= 255):
+        return None
+    counts = {}
+    for key in ("transcript_bytes", "event_count", "error_events", "retry_events"):
+        value = row.get(key)
+        if type(value) is not int or not 0 <= value <= 100_000_000:
+            return None
+        counts[key] = value
+    step_finish_stop = row.get("step_finish_stop")
+    if type(step_finish_stop) is not bool:
+        return None
+    last_event = row.get("last_event")
+    if last_event is not None and (not isinstance(last_event, str) or last_event not in SANDBOX_EVENTS):
+        return None
+    error_types = row.get("error_types")
+    if (not isinstance(error_types, list) or len(error_types) > 4
+            or any(not isinstance(item, str) or not TYPE_RE.fullmatch(item) for item in error_types)):
+        return None
+    error_statuses = row.get("error_statuses")
+    if (not isinstance(error_statuses, list) or len(error_statuses) > 4
+            or any(type(item) is not int or not 100 <= item <= 599 for item in error_statuses)):
+        return None
+    return {"schema": 1, "category": category, "code": code, "opencode_returncode": returncode,
+            "transcript_bytes": counts["transcript_bytes"], "event_count": counts["event_count"],
+            "error_events": counts["error_events"], "retry_events": counts["retry_events"],
+            "step_finish_stop": step_finish_stop, "last_event": last_event,
+            "error_types": error_types, "error_statuses": error_statuses}
+
+
+def gateway_evidence(gateway):
+    method = getattr(gateway, "failure_evidence", None)
+    raw = method() if callable(method) else None
+    if isinstance(raw, dict) and raw.get("schema") == 1:
+        records = []
+        for record in raw.get("records", []) if isinstance(raw.get("records"), list) else []:
+            if not isinstance(record, dict) or len(records) >= 8:
+                continue
+            kind, code, status = record.get("kind"), record.get("code"), record.get("upstream_status")
+            if kind not in GATEWAY_KINDS or not isinstance(code, str) or not CODE_RE.fullmatch(code):
+                continue
+            if not (status is None or (type(status) is int and 100 <= status <= 599)):
+                status = None
+            records.append({"kind": kind, "code": code, "upstream_status": status})
+        infrastructure = raw.get("infrastructure_failure")
+        if infrastructure is not None and (
+            not isinstance(infrastructure, str) or not CODE_RE.fullmatch(infrastructure)
+        ):
+            infrastructure = "unverified"
+        dropped = raw.get("dropped")
+        if type(dropped) is not int or not 0 <= dropped <= 1_000_000:
+            dropped = 0
+        return {"schema": 1, "infrastructure_failure": infrastructure,
+                "policy_failure": bool(raw.get("policy_failure")), "records": records, "dropped": dropped}
+    infrastructure = getattr(gateway, "infrastructure_failure", None)
+    if infrastructure is not None and (
+        not isinstance(infrastructure, str) or not CODE_RE.fullmatch(infrastructure)
+    ):
+        infrastructure = "unverified"
+    return {"schema": 1, "infrastructure_failure": infrastructure,
+            "policy_failure": bool(getattr(gateway, "policy_failure", False)), "records": [], "dropped": 0}
+
+
+def classify_outcome(status, gateway, rows, sandbox, files_changed=None):
+    evidence = gateway_evidence(gateway)
+    kinds = {record["kind"] for record in evidence["records"]}
+    if evidence["infrastructure_failure"]:
+        return "infrastructure_failure"
+    if kinds & {"request_rejected", "policy_rejected"}:
+        return "gateway_policy_rejection"
+    if kinds & {"upstream_rejected", "stream_unverified"}:
+        return "unverified_upstream"
+    if status != 0:
+        if sandbox is None:
+            return "sandbox_evidence_missing"
+        if sandbox["category"] == "local_opencode":
+            return "local_opencode_failure"
+        if sandbox["category"] in ("sandbox_setup", "sandbox_config"):
+            return "sandbox_setup_failure"
+        return "sandbox_failure"
+    if sandbox is None:
+        return "sandbox_evidence_missing"
+    if sandbox["category"] != "ok":
+        return "local_opencode_failure" if sandbox["category"] == "local_opencode" else "sandbox_failure"
+    if evidence["policy_failure"]:
+        return "gateway_policy_rejection"
+    if not rows or any(row[2] is None for row in rows):
+        return "incomplete_ledger"
+    if files_changed is False:
+        return "unchanged_candidate"
+    return None
 
 
 def read_work(work):
@@ -135,7 +252,8 @@ class PoolRunner:
         try:
             with serving(gateway):
                 try:
-                    result = subprocess.run(command, env=self.env,
+                    result = subprocess.run(command, env=self.env, stderr=subprocess.PIPE,
+                                            text=True, errors="replace",
                                             timeout=max(1, self.deadline - time.monotonic()), check=False)
                 except subprocess.SubprocessError:
                     subprocess.run(["docker", "rm", "-f", container], env=self.env, timeout=10,
@@ -143,7 +261,11 @@ class PoolRunner:
                     raise
         finally:
             path.unlink(missing_ok=True)
-        return result.returncode, gateway, self.ledger.evidence()[before:]
+        evidence = parse_sandbox_evidence(result.stderr)
+        print("Sandbox evidence: "
+              + (json.dumps(evidence, sort_keys=True, separators=(",", ":")) if evidence else "unavailable"),
+              flush=True)
+        return result.returncode, gateway, self.ledger.evidence()[before:], evidence
 
 
 class Trial(bootstrap.Fixture):
@@ -396,6 +518,16 @@ class Trial(bootstrap.Fixture):
                          digest=hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest())
             artifact.write_text(json.dumps(files), encoding="utf-8")
 
+    def unverified(self, stage, head, rung, status, gateway, rows, sandbox, *, classification=None):
+        classification = classification or classify_outcome(status, gateway, rows, sandbox)
+        evidence = {"classification": classification or "unverified_outcome",
+                    "gateway": gateway_evidence(gateway), "sandbox": sandbox,
+                    "calls": len(rows), "unsettled": sum(row[2] is None for row in rows)}
+        print("Unverified model evidence: "
+              + json.dumps(evidence, sort_keys=True, separators=(",", ":")), flush=True)
+        self.journal(stage, head, rung=rung.name, model=rung.identity, **evidence)
+        raise Refused(f"Unverified model outcome ({evidence['classification']}); do not rotate or publish.")
+
     def select_rung(self, runner, head, prompt, origin, credentials):
         retired = {row["rung"] for (_, stage), row in self.records.items() if stage.startswith("rotated-")}
         for rung in POOL:
@@ -407,25 +539,27 @@ class Trial(bootstrap.Fixture):
                 verify_key(rung, credential)
                 if rung.name == "opencode":
                     self.journal("probe-opencode", head, rung=rung.name, model=rung.model)
-                    status, gateway, rows = runner.execute(rung, credential, "Return the text OK.", probe=True)
+                    status, gateway, rows, sandbox = runner.execute(rung, credential, "Return the text OK.", probe=True)
                     reason = rotation_reason(status, gateway, read_work(runner.work) == origin)
                     if reason:
                         raise Unavailable(reason)
-                    require(status == 0 and not gateway.policy_failure and not gateway.infrastructure_failure
-                            and rows and all(row[2] is not None for row in rows),
-                            "OpenCode Free did not prove callability through the harness.")
-                    require(read_work(runner.work) == origin, "The OpenCode callability probe changed the candidate.")
+                    if not (status == 0 and not gateway.policy_failure and not gateway.infrastructure_failure
+                            and rows and all(row[2] is not None for row in rows)):
+                        self.unverified("unverified-opencode-probe", head, rung, status, gateway, rows, sandbox)
+                    if read_work(runner.work) != origin:
+                        self.unverified("unverified-opencode-probe", head, rung, status, gateway, rows, sandbox,
+                                        classification="probe_changed_candidate")
 
                 self.authority()
                 self.journal(f"assigned-{rung.name}", head, rung=rung.name, model=rung.model)
-                status, gateway, rows = runner.execute(rung, credential, prompt)
+                status, gateway, rows, sandbox = runner.execute(rung, credential, prompt)
                 files = read_work(runner.work)
                 reason = rotation_reason(status, gateway, files == origin)
                 if reason:
                     raise Unavailable(reason)
-                require(status == 0 and not gateway.policy_failure and not gateway.infrastructure_failure
-                        and rows and all(row[2] is not None for row in rows),
-                        "Unverified model outcome; do not rotate or publish.")
+                if not (status == 0 and not gateway.policy_failure and not gateway.infrastructure_failure
+                        and rows and all(row[2] is not None for row in rows)):
+                    self.unverified(f"unverified-{rung.name}", head, rung, status, gateway, rows, sandbox)
                 return rung, files
             except Unavailable as error:
                 self.journal(f"rotated-{rung.name}", head, rung=rung.name, model=rung.model, reason=str(error),
