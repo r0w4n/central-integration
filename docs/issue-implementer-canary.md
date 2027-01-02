@@ -31,3 +31,23 @@ The `Issue implementer substrate feasibility` check runs OpenCode V2.7.0 against
 See `.github/implementer-stage-a/gateway.py` for the versioned fixture limits. Each request reserves worst-case synthetic spend in a persistent controller SQLite file before the upstream send. Only confirmed terminal usage settles it. The suite kills the gateway after the fake provider accepts a request, then shows a new gateway on that file cannot spend the reserved amount. Missing state, changed terms and duplicate settlement fail closed. This covers process/worker failure on retained controller storage, not loss of the storage itself.
 
 The fake run ends at trusted capture and verifies only its fixed candidate; it makes no GitHub writes. It does not qualify a live provider's prices, maximum liability, stream semantics, or a production placement for persistent controller state. Before attempting the real-model canary, require a pinned eligible model and a provable live-provider bound, retain the ledger outside disposable workers, and connect trusted capture to the same fenced publisher used for the admitted delivery.
+
+## Stage B: real-model trial
+
+The owner-dispatched `issue-implementer-live.yml` handles only [issue #166](https://github.com/r0w4n/central-integration/issues/166). After the protected bootstrap merges, reserve an isolated window using the same five Central workflow fences as the deterministic trial. Keep the base pinned and all merge gates active.
+
+The controller verifies every public free catalogue before inference. Use these hardcoded rungs in order:
+
+| Rung | Chat API base | Exact free model | Repository secret |
+| --- | --- | --- | --- |
+| [xKiro](https://docs.xkiro.com/api/list-models/) | `https://api.xkiro.com/v1` | `qwen/qwen3.8-max:free` | `XKIRO_API_KEY` |
+| [OpenCode Console](https://opencode.ai/docs/console/api/inference/) | `https://opencode.ai/inference/openai/v1` | `deepseek-v4.1-flash-free` | `OPENCODE_GO_API_KEY` (existing vault name) |
+| [OpenRouter](https://openrouter.ai/docs/guides/routing/model-variants/free) | `https://openrouter.ai/api/v1` | `prime-intellect/intellect-4:free` | `OPENROUTER_API_KEY` |
+
+xKiro must report `billing: free` for this key. OpenCode's catalogue advertises the Console endpoint, not the Go route; its documented client-only restriction still applies. If reached, the trial probes it through the pinned OpenCode process and gateway **after** the owner merge and reservation, before assigning it to the actual slice. A provider 403 rotates without a paid request or an attempt to bypass the restriction. OpenRouter uses a zero-price request with fallback disabled and known paid add-ons disabled. Its key must also report a lifetime zero paid cap (including BYOK), because workspace-locked add-ons can override request settings. This is only checked if OpenRouter is reached.
+
+The authenticated issue journal reserves six request slots at USD 0 before inference, shared by all rungs, tool continuations, auxiliary calls and the OpenCode probe. Each operation can reserve once (`implement`, `review`, `ci`), at most 18 slots across the generation. Cancellation or an unknown result cannot replenish capacity. Only a verified auth, quota, timeout, or upstream 5xx failure before any candidate changes can retire a rung and move to the next. It is journalled with the rung and consumed slot count. Unverified streams, price drift, invalid candidates and quality failures stop. Each agent process gets only its assigned model and metered socket; only the isolated gateway uses that rung's key. The publisher receives no provider credentials and executes no candidate code. Review is independent via direct `https://api.subq.ai/v1`, model `subq-savant-1.5`.
+
+1. Dispatch `implement` once. Confirm one App draft and attributable CI on its exact head. An actual test failure can authorize `ci`; a cancelled, infrastructure, unrelated or stale result does not. `ready` requires both actual test steps to pass.
+2. On the ready PR, dispatch `review` only for an exact-head blocking check and App-authored review; dispatch `ci` only for attributable failed test steps. A new accepted candidate advances the same PR without rewriting history. A clean initial delivery is useful evidence but does not prove either remediation path in the absence of a real failure.
+3. Inspect the final head. The owner posts `Fixture complete for <head-sha>.` on #166 as a new, unedited comment. Dispatch `complete` to attach `Closes #166` to the verified head. The owner releases the separately held policy by adding `canary-finish-check` to the PR only after current independent review and CI. Let GitHub merge; verify the exact downstream receipt and issue state before restoring Central workflows.

@@ -1,0 +1,123 @@
+name: Real implementer canary
+run-name: 'Real implementer: ${{ inputs.operation }} #166'
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Isolated delivery action for issue 166
+        type: choice
+        required: true
+        options: [implement, review, ci, ready, complete]
+
+permissions: {}
+
+concurrency:
+  group: issue-implementer-166
+  cancel-in-progress: false
+
+env:
+  OPERATION: ${{ inputs.operation }}
+  REVIEWER_MODEL: ${{ vars.PEER_REVIEW_MODEL }}
+  REVIEWER_ENDPOINT: ${{ vars.PEER_REVIEW_ENDPOINT }}
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  attempt:
+    if: >-
+      github.repository_id == '1494892374' && github.actor_id == '6553343' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      (inputs.operation == 'implement' || inputs.operation == 'review' || inputs.operation == 'ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: read
+    env:
+      IMAGE: python@sha256:139b4d7d7a59d354cc889099e972f4b3e1652b71ee03209024e74c76660d8ac7
+      OPENCODE_SHA256: da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify trusted run and isolation before the provider step
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+        run: python3 .github/implementer-stage-a/live_trial.py preflight
+      - name: Fetch pinned OpenCode and container image
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/stage-a-release"
+          mkdir "$directory"
+          curl -fsSL --retry 2 --max-time 120 \
+            https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-linux-x64-baseline.tar.gz \
+            -o "$directory/opencode.tar.gz"
+          printf '%s  %s\n' "$OPENCODE_SHA256" "$directory/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$directory/opencode.tar.gz" -C "$directory" opencode
+          docker pull "$IMAGE"
+      - name: Reserve maximum spend and run the isolated model
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 .github/implementer-stage-a/live_trial.py model \
+            "$RUNNER_TEMP/stage-a-release/opencode" "$IMAGE" "$RUNNER_TEMP/candidate.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidate.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: attempt
+    if: >-
+      always() && !cancelled() &&
+      github.repository_id == '1494892374' && github.actor_id == '6553343' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      (needs.attempt.result == 'success' ||
+       (needs.attempt.result == 'skipped' && (inputs.operation == 'ready' || inputs.operation == 'complete')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify trusted run and isolation before the publisher step
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+        run: python3 .github/implementer-stage-a/live_trial.py preflight
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.attempt.result == 'success'
+        with:
+          name: candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: publisher
+        with:
+          app-id: ${{ secrets.ISSUE_IMPLEMENTER_APP_ID }}
+          private-key: ${{ secrets.ISSUE_IMPLEMENTER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Validate and publish the authorised candidate
+        env:
+          JOURNAL_TOKEN: ${{ github.token }}
+          PUBLISHER_TOKEN: ${{ steps.publisher.outputs.token }}
+          PUBLISHER_SLUG: ${{ steps.publisher.outputs.app-slug }}
+        run: |
+          python3 .github/implementer-stage-a/live_trial.py publish "$RUNNER_TEMP/candidate/candidate.json"
